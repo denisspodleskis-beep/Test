@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Millionaire-Party Quiz — Web</title>
+<style>
+  :root{--bg:#0f1720;--card:#0b1220;--accent:#06b6d4;--muted:#9aa8b3;--good:#10b981;--bad:#ef4444}
+  html,body{height:100%;margin:0;background:linear-gradient(180deg,#071426 0%, #071a24 100%);color:#e6eef3;font-family:Inter,system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  .app{max-width:920px;margin:24px auto;padding:18px}
+  header{display:flex;align-items:center;gap:12px}
+  h1{margin:0;font-size:20px}
+  .card{background:rgba(255,255,255,0.03);border-radius:12px;padding:16px;margin-top:16px;box-shadow:0 6px 18px rgba(2,6,23,0.6)}
+  label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+  input[type="text"],select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.06);background:transparent;color:inherit;box-sizing:border-box}
+  button{background:linear-gradient(90deg,var(--accent),#7dd3fc);border:0;padding:10px 14px;border-radius:10px;color:#062026;font-weight:600;cursor:pointer}
+  .row{display:flex;gap:12px}
+  .col{flex:1}
+  .players-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px}
+  .pill{padding:6px 10px;border-radius:999px;background:rgba(255,255,255,0.03);font-size:13px}
+  .question-title{font-size:18px;margin-bottom:8px}
+  .options{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .option{background:rgba(255,255,255,0.02);padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.03);cursor:pointer}
+  .option.disabled{opacity:0.6;cursor:not-allowed}
+  .option .letter{font-weight:700;margin-right:8px}
+  .progress{height:8px;background:rgba(255,255,255,0.04);border-radius:999px;overflow:hidden}
+  .progress > i{display:block;height:100%;background:linear-gradient(90deg,var(--accent),#60a5fa)}
+  .center{text-align:center}
+  .small{font-size:13px;color:var(--muted)}
+  .result-good{color:var(--good);font-weight:700}
+  .result-bad{color:var(--bad);font-weight:700}
+  footer{margin-top:18px;font-size:12px;color:var(--muted)}
+  @media(max-width:520px){.options{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <svg width="36" height="36" viewBox="0 0 24 24" fill="none" style="flex:0 0 36px"><rect width="24" height="24" rx="6" fill="#062027"/><path d="M6 12h12M6 8h12M6 16h12" stroke="#7ee3f6" stroke-width="1.4" stroke-linecap="round"/></svg>
+    <div>
+      <h1>Millionaire-Party Quiz — веб-версия</h1>
+      <div class="small">Мульти-игрок, по очереди отвечает каждый игрок. Сохраняй и открывай на телефоне.</div>
+    </div>
+  </header>
+
+  <!-- Setup -->
+  <div id="setup" class="card">
+    <div class="row">
+      <div class="col">
+        <label>Сколько игроков (1–8)?</label>
+        <input id="playerCount" type="range" min="1" max="8" value="2" />
+        <div style="margin-top:8px"><span class="pill" id="playerCountLabel">2</span> игрок(ов)</div>
+      </div>
+      <div style="width:16px"></div>
+      <div class="col">
+        <label>Сколько вопросов в игре (5–20)?</label>
+        <input id="questionCount" type="range" min="5" max="20" value="10" />
+        <div style="margin-top:8px"><span class="pill" id="questionCountLabel">10</span> вопросов</div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px">
+      <label>Имена игроков (можно оставить по-умолчанию)</label>
+      <div id="namesContainer" class="players-list"></div>
+    </div>
+
+    <div style="margin-top:12px" class="row">
+      <button id="startBtn">Начать игру</button>
+      <button id="shuffleBtn" style="background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.04)">Перемешать вопросы</button>
+    </div>
+
+    <div style="margin-top:10px" class="small">Вопросы берутся из локальной базы и не повторяются в одной игре.</div>
+  </div>
+
+  <!-- Game Area -->
+  <div id="game" class="card" style="display:none">
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div class="small">Вопрос <span id="qIndex">1</span> / <span id="qTotal">10</span></div>
+      <div class="small">Текущий игрок: <strong id="currentPlayer">Игрок 1</strong></div>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="question-title" id="questionText">Вопрос...</div>
+      <div class="small" id="questionCategory"></div>
+      <div class="options" id="optionsWrap"></div>
+    </div>
+
+    <div style="margin-top:12px" id="afterAllAnswered" class="card" style="display:none"></div>
+
+    <div style="margin-top:12px" class="progress"><i id="progressBar" style="width:0%"></i></div>
+    <div style="margin-top:12px" class="row">
+      <button id="revealBtn" style="display:none">Показать правильный ответ</button>
+      <button id="nextQBtn" style="display:none">Далее</button>
+      <div style="flex:1"></div>
+      <button id="abortBtn" style="background:transparent;color:#fca5a5;border:1px solid rgba(255,255,255,0.03)">Отменить игру</button>
+    </div>
+
+    <div style="margin-top:12px">
+      <div class="small">Текущие очки:</div>
+      <div id="scoreBoard" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px"></div>
+    </div>
+  </div>
+
+  <!-- Summary -->
+  <div id="summary" class="card" style="display:none">
+    <div id="winnerText"></div>
+    <div style="margin-top:12px">
+      <div class="small">Итоговый рейтинг:</div>
+      <div id="finalList" style="margin-top:8px"></div>
+    </div>
+    <div style="margin-top:12px" class="row">
+      <button id="playAgainBtn">Сыграть ещё</button>
+      <button id="exportBtn" style="background:transparent;color:var(--accent);border:1px solid rgba(255,255,255,0.04)">Экспорт результатов</button>
+      <div style="flex:1"></div>
+      <button id="toSetupBtn" style="background:transparent;color:#fca5a5;border:1px solid rgba(255,255,255,0.03)">В настройки</button>
+    </div>
+  </div>
+
+  <footer class="small">Для упаковки в APK можно использовать <strong>Capacitor</strong> / <strong>Cordova</strong> или собрать WebView-приложение в Android Studio. Нужна помощь — скажи.</footer>
+</div>
+
+<script>
+/* ===================== Вопросы (база) =======================
+   Здесь ~80 вопросов на разные темы. Можно расширить.
+*/
+const QUESTIONS = [
+  {"id":1,"category":"Природа","text":"Какое самое высокое дерево на планете?","options":["Секвойя вечнозелёная","Баобаб","Дуб черешчатый","Тополь"],"correctIndex":0},
+  {"id":2,"category":"Животные","text":"Какое млекопитающее откладывает яйца?","options":["Утконос","Коала","Ехидна","Летучая мышь"],"correctIndex":0},
+  {"id":3,"category":"История","text":"В каком году началась Вторая мировая война?","options":["1937","1939","1941","1945"],"correctIndex":1},
+  {"id":4,"category":"География","text":"Столица Канады — это…","options":["Торонто","Монреаль","Оттава","Ванкувер"],"correctIndex":2},
+  {"id":5,"category":"Наука","text":"Символ химического элемента золота —","options":["Au","Ag","Fe","Cu"],"correctIndex":0},
+  {"id":6,"category":"Космос","text":"Как называется наша галактика?","options":["Туманность Андромеды","Млечный Путь","Большое Магелланово Облако","Сомбреро"],"correctIndex":1},
+  {"id":7,"category":"Животные","text":"Какое самое быстрое наземное животное?","options":["Гепард","Антилопа гну","Лошадь","Леопард"],"correctIndex":0},
+  {"id":8,"category":"Природа","text":"Какой газ преобладает в составе земной атмосферы?","options":["Кислород","Азот","Углекислый газ","Аргон"],"correctIndex":1},
+  {"id":9,"category":"История","text":"Кто был первым президентом США?","options":["Авраам Линкольн","Томас Джефферсон","Джордж Вашингтон","Бенджамин Франклин"],"correctIndex":2},
+  {"id":10,"category":"География","text":"Самая длинная река мира по длине —","options":["Нил","Амазонка","Янцзы","Миссисипи"],"correctIndex":1},
+  {"id":11,"category":"Космос","text":"Сколько планет в Солнечной системе?","options":["8","9","7","10"],"correctIndex":0},
+  {"id":12,"category":"Наука","text":"Как называется процесс испарения воды с поверхности листьев?","options":["Фотосинтез","Транспирация","Дыхание","Конденсация"],"correctIndex":1},
+  {"id":13,"category":"Животные","text":"Какое животное является самым крупным на Земле?","options":["Африканский слон","Синий кит","Белый медведь","Жираф"],"correctIndex":1},
+  {"id":14,"category":"История","text":"Как называлась древняя страна на берегах Нила?","options":["Месопотамия","Карфаген","Египет","Финикия"],"correctIndex":2},
+  {"id":15,"category":"География","text":"Какая пустыня самая большая в мире?","options":["Сахара","Гоби","Калахари","Атакама"],"correctIndex":0},
+  {"id":16,"category":"Наука","text":"Какая частица не имеет электрического заряда?","options":["Протон","Электрон","Нейтрон","Позитрон"],"correctIndex":2},
+  {"id":17,"category":"Космос","text":"Как называется путь Земли вокруг Солнца?","options":["Ось","Орбита","Эклиптика","Период"],"correctIndex":1},
+  {"id":18,"category":"Природа","text":"Какой океан самый большой?","options":["Атлантический","Индийский","Северный Ледовитый","Тихий"],"correctIndex":3},
+  {"id":19,"category":"Животные","text":"Сколько ног у паука?","options":["6","8","10","12"],"correctIndex":1},
+  {"id":20,"category":"История","text":"Какой город был столицей Римской империи?","options":["Рим","Неаполь","Афины","Александрия"],"correctIndex":0},
+  {"id":21,"category":"География","text":"Столица Австралии —","options":["Сидней","Канберра","Мельбурн","Брисбен"],"correctIndex":1},
+  {"id":22,"category":"Наука","text":"Формула воды —","options":["CO2","H2O","O2","NH3"],"correctIndex":1},
+  {"id":23,"category":"Космос","text":"Как называется ближайшая к Солнцу планета?","options":["Меркурий","Венера","Земля","Марс"],"correctIndex":0},
+  {"id":24,"category":"Природа","text":"Какой процесс превращает гусеницу в бабочку?","options":["Метаморфоз","Мутация","Миграция","Медитация"],"correctIndex":0},
+  {"id":25,"category":"Животные","text":"Как называется дом для пчёл?","options":["Нора","Улей","Гнездо","Берлога"],"correctIndex":1},
+  {"id":26,"category":"История","text":"Кто написал «Войну и мир»?","options":["Достоевский","Толстой","Пушкин","Гоголь"],"correctIndex":1},
+  {"id":27,"category":"География","text":"Какая страна самая большая по площади?","options":["Канада","Россия","США","Китай"],"correctIndex":1},
+  {"id":28,"category":"Наука","text":"Какая планета известна своими кольцами?","options":["Юпитер","Сатурн","Нептун","Уран"],"correctIndex":1},
+  {"id":29,"category":"Космос","text":"Как называется наш естественный спутник?","options":["Луна","Фобос","Титан","Европа"],"correctIndex":0},
+  {"id":30,"category":"Природа","text":"Какой лес покрывает большую часть Сибири?","options":["Тропический","Тундра","Тайга","Саванна"],"correctIndex":2},
+  {"id":31,"category":"Животные","text":"Какое животное является символом Австралии?","options":["Кенгуру","Коала","Эму","Динго"],"correctIndex":0},
+  {"id":32,"category":"История","text":"Кто был первым человеком в космосе?","options":["Нил Армстронг","Юрий Гагарин","Алексей Леонов","Джон Гленн"],"correctIndex":1},
+  {"id":33,"category":"География","text":"Какая гора самая высокая на Земле?","options":["Килиманджаро","Эльбрус","Эверест","Монблан"],"correctIndex":2},
+  {"id":34,"category":"Наука","text":"Какая сила притягивает предметы к Земле?","options":["Магнетизм","Гравитация","Трение","Инерция"],"correctIndex":1},
+  {"id":35,"category":"Космос","text":"Как называется звезда, вокруг которой вращается Земля?","options":["Полярная","Сириус","Солнце","Вега"],"correctIndex":2},
+  {"id":36,"category":"Природа","text":"Как называется процесс, при котором растения производят кислород?","options":["Фотосинтез","Гликолиз","Брожение","Гидролиз"],"correctIndex":0},
+  {"id":37,"category":"Животные","text":"У какого животного самая длинная шея?","options":["Верблюд","Жираф","Лама","Слон"],"correctIndex":1},
+  {"id":38,"category":"История","text":"Город Помпеи был разрушен извержением —","options":["Этны","Везувия","Кракатау","Фудзи"],"correctIndex":1},
+  {"id":39,"category":"География","text":"Какой материк самый холодный?","options":["Антарктида","Евразия","Северная Америка","Австралия"],"correctIndex":0},
+  {"id":40,"category":"Наука","text":"Какая самая твёрдая природная минеральная форма углерода?","options":["Графит","Алмаз","Кокс","Сажа"],"correctIndex":1},
+  {"id":41,"category":"Искусство","text":"Кто написал картину «Мона Лиза»?","options":["Леонардо да Винчи","Микеланджело","Рафаэль","Боттичелли"],"correctIndex":0},
+  {"id":42,"category":"История","text":"Какой корабль затонул в 1912 году?","options":["Лузитания","Титаник","Бисмарк","Мэйфлауэр"],"correctIndex":1},
+  {"id":43,"category":"География","text":"Какой город является столицей Японии?","options":["Осака","Киото","Токио","Йокогама"],"correctIndex":2},
+  {"id":44,"category":"Наука","text":"Единица измерения силы —","options":["Вольт","Ньютон","Паскаль","Джоуль"],"correctIndex":1},
+  {"id":45,"category":"Животные","text":"Какой птице принадлежит выражение «как феникс из пепла»?","options":["Гриф","Филин","Феникс","Страус"],"correctIndex":2},
+  {"id":46,"category":"Природа","text":"Какое море самое солёное среди открытых морей?","options":["Средиземное","Красное","Мёртвое","Балтийское"],"correctIndex":1},
+  {"id":47,"category":"История","text":"Кто изобрёл печатный станок в Европе?","options":["Иоганн Гутенберг","Галилео Галилей","Ньютон","Парацельс"],"correctIndex":0},
+  {"id":48,"category":"География","text":"Какой пролив разделяет Европу и Азию у Чёрного моря?","options":["Гибралтар","Босфор","Ла-Манш","Дарданеллы"],"correctIndex":1},
+  {"id":49,"category":"Наука","text":"Какой металл жидкий при комнатной температуре?","options":["Железо","Ртуть","Натрий","Алюминий"],"correctIndex":1},
+  {"id":50,"category":"Космос","text":"Как называется транспорт американской лунной миссии 1969 года?","options":["Аполлон 11","Аполлон 8","Вояджер 1","Галилео"],"correctIndex":0},
+  {"id":51,"category":"Животные","text":"Какое животное известно как «корабль пустыни»?","options":["Верблюд","Лама","Осёл","Зебра"],"correctIndex":0},
+  {"id":52,"category":"Природа","text":"Как называется линия, разделяющая день и ночь на Земле?","options":["Экватор","Терминатор","Меридиан","Параллель"],"correctIndex":1},
+  {"id":53,"category":"История","text":"Кто был императором Франции в начале XIX века?","options":["Людовик XVI","Наполеон Бонапарт","Шарль де Голль","Филипп II"],"correctIndex":1},
+  {"id":54,"category":"География","text":"Какая страна имеет флаг с кленовым листом?","options":["Австралия","Канада","Новая Зеландия","Австрия"],"correctIndex":1},
+  {"id":55,"category":"Наука","text":"Какая планета известна как «красная»?","options":["Марс","Венера","Юпитер","Меркурий"],"correctIndex":0},
+  {"id":56,"category":"Космос","text":"Как называется прибор, изучающий далёкие звёзды?","options":["Микроскоп","Телескоп","Барометр","Секстант"],"correctIndex":1},
+  {"id":57,"category":"Животные","text":"Как называется детёныш кенгуру?","options":["Джои","Папа","Киттен","Каб"],"correctIndex":0},
+  {"id":58,"category":"Природа","text":"Какой процесс образует облака?","options":["Испарение","Конденсация","Сублимация","Фильтрация"],"correctIndex":1},
+  {"id":59,"category":"История","text":"Кем был Нил Армстронг?","options":["Первым человеком на Луне","Создателем ракеты Сатурн V","Советским космонавтом","Астрономом"],"correctIndex":0},
+  {"id":60,"category":"География","text":"Столица Бразилии —","options":["Рио-де-Жанейро","Бразилиа","Сан-Паулу","Салвадор"],"correctIndex":1},
+  {"id":61,"category":"Наука","text":"Скорость света примерно равна","options":["300 тыс. км/с","150 тыс. км/с","30 тыс. км/с","3 тыс. км/с"],"correctIndex":0},
+  {"id":62,"category":"Космос","text":"Как называется хвостатое небесное тело изо льда и пыли?","options":["Комета","Астероид","Метеор","Спутник"],"correctIndex":0},
+  {"id":63,"category":"Животные","text":"Какое животное впадает в зимнюю спячку?","options":["Белка-летяга","Бурый медведь","Волк","Кабан"],"correctIndex":1},
+  {"id":64,"category":"Природа","text":"Какой слой атмосферы содержит озоновый экран?","options":["Тропосфера","Стратосфера","Мезосфера","Термосфера"],"correctIndex":1},
+  {"id":65,"category":"История","text":"Как называлась торговая сеть, связывавшая Китай и Европу?","options":["Шёлковый путь","Янтарный путь","Морской путь специй","Северный морской путь"],"correctIndex":0},
+  {"id":66,"category":"География","text":"Какая страна окружает Лесото?","options":["ЮАР","Ботсвана","Мозамбик","Зимбабве"],"correctIndex":0},
+  {"id":67,"category":"Наука","text":"Формула поваренной соли —","options":["NaCl","KCl","CaCO3","NaHCO3"],"correctIndex":0},
+  {"id":68,"category":"Космос","text":"Планета с наибольшим количеством крупных спутников —","options":["Сатурн","Юпитер","Уран","Нептун"],"correctIndex":1},
+  {"id":69,"category":"Животные","text":"Какой птице не умеет летать?","options":["Страус","Ворон","Фламинго","Сова"],"correctIndex":0},
+  {"id":70,"category":"Природа","text":"Какая часть растения закрепляет его в почве?","options":["Стебель","Корень","Лист","Цветок"],"correctIndex":1},
+  {"id":71,"category":"История","text":"В каком городе зажгли первый олимпийский огонь современности (1928)?","options":["Амстердам","Афины","Париж","Лондон"],"correctIndex":0},
+  {"id":72,"category":"География","text":"Какая страна имеет два официальных языка: финский и шведский?","options":["Норвегия","Финляндия","Дания","Исландия"],"correctIndex":1},
+  {"id":73,"category":"Наука","text":"Как называется наименьшая единица жизни?","options":["Атом","Клетка","Ген","Орган"],"correctIndex":1},
+  {"id":74,"category":"Космос","text":"Какая планета самая большая?","options":["Юпитер","Сатурн","Нептун","Земля"],"correctIndex":0},
+  {"id":75,"category":"Животные","text":"Как называется детёныш лошади?","options":["Жеребёнок","Телёнок","Ягнёнок","Поросёнок"],"correctIndex":0},
+  {"id":76,"category":"Природа","text":"Как называется круговорот воды в природе?","options":["Гидроцикл","Водный цикл","Аквапоток","Гидросфера"],"correctIndex":1},
+  {"id":77,"category":"История","text":"Кто был королевой Британии во время Викторианской эпохи?","options":["Елизавета I","Виктория","Анна","Мария"],"correctIndex":1},
+  {"id":78,"category":"География","text":"Столица Новой Зеландии —","options":["Окленд","Веллингтон","Крайстчерч","Гамильтон"],"correctIndex":1},
+  {"id":79,"category":"Наука","text":"Как называется изменение агрегатного состояния из твёрдого сразу в газ?","options":["Плавление","Сублимация","Испарение","Конденсация"],"correctIndex":1},
+  {"id":80,"category":"Космос","text":"Как называется звезда, взрывающаяся в конце жизни?","options":["Квазар","Пульсар","Сверхновая","Белый карлик"],"correctIndex":2}
+];
+/* ========================================================= */
+
+let state = {
+  players: [],
+  playerCount: 2,
+  qTotal: 10,
+  questionsPool: [...QUESTIONS],
+  questions: [],
+  qIndex: 0,
+  currentPlayerIndex: 0,
+  answersThisRound: {}, // playerIndex -> chosenIndex
+  scores: []
+};
+
+const $ = id => document.getElementById(id);
+
+function qsShuffle(a){ // Fisher-Yates
+  for(let i=a.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [a[i],a[j]]=[a[j],a[i]];
+  }
+  return a;
+}
+
+/* UI setup */
+function buildNamesInputs(count){
+  const wrap = $('namesContainer');
+  wrap.innerHTML = '';
+  for(let i=0;i<count;i++){
+    const input = document.createElement('input');
+    input.type='text';
+    input.placeholder = `Игрок ${i+1}`;
+    input.value = `Игрок ${i+1}`;
+    input.dataset.index = i;
+    wrap.appendChild(input);
+  }
+}
+
+$('playerCount').addEventListener('input', e=>{
+  const val = +e.target.value;
+  $('playerCountLabel').textContent = val;
+  buildNamesInputs(val);
+  state.playerCount = val;
+});
+$('questionCount').addEventListener('input', e=>{
+  const val = +e.target.value;
+  $('questionCountLabel').textContent = val;
+  state.qTotal = val;
+});
+$('shuffleBtn').addEventListener('click', ()=>{
+  state.questionsPool = qsShuffle([...QUESTIONS]);
+  alert('База вопросов перемешана.');
+});
+
+/* start */
+$('startBtn').addEventListener('click', ()=>{
+  const count = +$('playerCount').value;
+  const nameInputs = Array.from($('namesContainer').querySelectorAll('input'));
+  const names = nameInputs.slice(0,count).map((inp,i)=>inp.value.trim()||`Игрок ${i+1}`);
+  startGame(names, +$('questionCount').value);
+});
+
+function startGame(names, qTotal){
+  state.players = names;
+  state.scores = names.map(()=>0);
+  state.qTotal = Math.min(qTotal, QUESTIONS.length);
+  // take random non-repeating questions
+  state.questions = qsShuffle([...QUESTIONS]).slice(0,state.qTotal);
+  state.qIndex = 0;
+  state.currentPlayerIndex = 0;
+  state.answersThisRound = {};
+  showSection('game');
+  renderQuestion();
+  updateScoreBoard();
+  $('qTotal').textContent = state.qTotal;
+  updateProgress();
+}
+
+/* Game rendering */
+function renderQuestion(){
+  const q = state.questions[state.qIndex];
+  $('qIndex').textContent = state.qIndex + 1;
+  $('questionText').textContent = q.text;
+  $('questionCategory').textContent = q.category ? `Категория: ${q.category}` : '';
+  const opts = $('optionsWrap');
+  opts.innerHTML = '';
+  q.options.forEach((opt,i)=>{
+    const div = document.createElement('div');
+    div.className='option';
+    div.dataset.i = i;
+    div.innerHTML = `<span class="letter">${String.fromCharCode(65 + i)}</span> ${opt}`;
+    div.addEventListener('click', ()=> chooseOption(+div.dataset.i));
+    opts.appendChild(div);
+  });
+  // reset per-round parts
+  $('afterAllAnswered').style.display='none';
+  $('revealBtn').style.display='none';
+  $('nextQBtn').style.display='none';
+  // show current player
+  $('currentPlayer').textContent = state.players[state.currentPlayerIndex];
+  // update options state (enable)
+  enableOptions(true);
+}
+
+/* choose option for current player */
+function chooseOption(optIndex){
+  // prevent double choosing same player
+  if(state.answersThisRound[state.currentPlayerIndex] !== undefined) return;
+  state.answersThisRound[state.currentPlayerIndex] = optIndex;
+  // mark selected visually
+  const opts = Array.from($('optionsWrap').children);
+  opts.forEach(el => el.classList.remove('disabled'));
+  opts[optIndex].classList.add('disabled');
+  opts[optIndex].style.outline = '2px solid rgba(255,255,255,0.06)';
+  // move to next player or show reveal button
+  if(state.currentPlayerIndex + 1 < state.players.length){
+    state.currentPlayerIndex++;
+    // small delay to show selection then update current player
+    setTimeout(()=> {
+      $('currentPlayer').textContent = state.players[state.currentPlayerIndex];
+      // clear option highlights for next player
+      opts.forEach(el => { el.classList.remove('disabled'); el.style.outline=''; });
+    }, 250);
+  } else {
+    // all answered
+    $('revealBtn').style.display='inline-block';
+    enableOptions(false);
+    showRoundSummaryMini();
+  }
+  updateProgress();
+}
+
+/* allow/disallow options clicks */
+function enableOptions(allow){
+  const opts = Array.from($('optionsWrap').children);
+  opts.forEach(el => {
+    if(allow){
+      el.classList.remove('disabled');
+      el.style.pointerEvents = 'auto';
+    } else {
+      el.classList.add('disabled');
+      el.style.pointerEvents = 'none';
+    }
+  });
+}
+
+/* show mini-summary who answered what */
+function showRoundSummaryMini(){
+  const q = state.questions[state.qIndex];
+  const wrap = $('afterAllAnswered');
+  wrap.style.display = 'block';
+  wrap.innerHTML = '<div class="small">Ответы игроков:</div>';
+  state.players.forEach((p, idx) => {
+    const chosen = state.answersThisRound[idx];
+    let text = chosen === undefined ? '–' : `${String.fromCharCode(65 + chosen)}: ${q.options[chosen]}`;
+    const ok = chosen === q.correctIndex;
+    const div = document.createElement('div');
+    div.innerHTML = `<div style="display:flex;justify-content:space-between;padding:6px 0"><div>${p}</div><div class="${ok? 'result-good':''}${!ok? ' result-bad':''}">${text}</div></div>`;
+    wrap.appendChild(div);
+  });
+}
+
+/* reveal correct answer and assign points */
+$('revealBtn').addEventListener('click', ()=>{
+  const q = state.questions[state.qIndex];
+  // assign points
+  state.players.forEach((p, idx) => {
+    if(state.answersThisRound[idx] === q.correctIndex) state.scores[idx] += 1;
+  });
+  // visually mark correct/incorrect
+  const opts = Array.from($('optionsWrap').children);
+  opts.forEach((el,i)=>{
+    el.classList.add('disabled');
+    if(i === q.correctIndex){
+      el.style.outline = `3px solid rgba(16,185,129,0.25)`;
+      el.style.background = 'linear-gradient(90deg, rgba(16,185,129,0.08), rgba(16,185,129,0.02))';
+    } else {
+      el.style.opacity = '0.85';
+    }
+  });
+  updateScoreBoard();
+  $('revealBtn').style.display='none';
+  $('nextQBtn').style.display='inline-block';
+});
+
+/* next question */
+$('nextQBtn').addEventListener('click', ()=>{
+  state.qIndex++;
+  state.currentPlayerIndex = 0;
+  state.answersThisRound = {};
+  if(state.qIndex >= state.questions.length){
+    finishGame();
+  } else {
+    renderQuestion();
+    $('revealBtn').style.display='none';
+    $('nextQBtn').style.display='none';
+  }
+  updateProgress();
+});
+
+/* abort */
+$('abortBtn').addEventListener('click', ()=>{
+  if(confirm('Прервать текущую игру и вернуться в настройки?')) {
+    resetToSetup();
+  }
+});
+
+/* scoreboard */
+function updateScoreBoard(){
+  const wrap = $('scoreBoard');
+  wrap.innerHTML = '';
+  state.players.forEach((p, i)=>{
+    const div = document.createElement('div');
+    div.className='pill';
+    div.innerHTML = `<strong>${p}</strong> — ${state.scores[i]}`
+    wrap.appendChild(div);
+  });
+}
+
+/* progress bar */
+function updateProgress(){
+  const total = state.qTotal || state.questions.length || 1;
+  const cur = Math.min(state.qIndex + (Object.keys(state.answersThisRound).length / Math.max(1, state.players.length)), total);
+  const percent = Math.round((cur / total) * 100);
+  $('progressBar').style.width = percent + '%';
+}
+
+/* finish */
+function finishGame(){
+  showSection('summary');
+  // build final ranking
+  const arr = state.players.map((p,i)=>({name:p,score:state.scores[i]}));
+  arr.sort((a,b)=>b.score - a.score);
+  const max = arr[0]?.score ?? 0;
+  const winners = arr.filter(x=>x.score===max);
+  $('winnerText').innerHTML = `<h2 style="margin:0">${winners.length===1 ? 'Победитель: ' + winners[0].name + ' ('+max+' очков)' : 'Ничья между: ' + winners.map(w=>w.name).join(', ') + ' — ' + max + ' очков'}</h2>`;
+  const list = $('finalList');
+  list.innerHTML = '';
+  arr.forEach((r,idx)=>{
+    const el = document.createElement('div');
+    el.style.padding='8px 4px';
+    el.style.borderBottom='1px solid rgba(255,255,255,0.03)';
+    el.innerHTML = `<div style="display:flex;justify-content:space-between"><div>${idx+1}. ${r.name}</div><div>${r.score} очк.</div></div>`;
+    list.appendChild(el);
+  });
+}
+
+/* export results */
+$('exportBtn').addEventListener('click', ()=>{
+  const res = state.players.map((p,i)=>({name:p,score:state.scores[i]}));
+  const blob = new Blob([JSON.stringify(res, null, 2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'quiz_results.json'; a.click();
+  URL.revokeObjectURL(url);
+});
+
+/* play again */
+$('playAgainBtn').addEventListener('click', ()=>{
+  // restart with same names and question count
+  startGame(state.players, state.qTotal);
+});
+
+/* to setup */
+$('toSetupBtn').addEventListener('click', resetToSetup);
+
+function resetToSetup(){
+  showSection('setup');
+  $('game').style.display='none';
+  $('summary').style.display='none';
+  // reset answers/scores
+  state.questions = [];
+  state.qIndex = 0;
+  state.answersThisRound = {};
+  state.scores = [];
+  updateProgress();
+}
+
+/* utility: show section */
+function showSection(name){
+  $('setup').style.display = name==='setup' ? 'block' : 'none';
+  $('game').style.display  = name==='game'  ? 'block' : (name==='game' ? 'block' : (name==='summary' ? 'none' : $('game').style.display));
+  $('summary').style.display = name==='summary' ? 'block' : 'none';
+  if(name==='game') { $('setup').style.display='none'; $('summary').style.display='none'; $('game').style.display='block'; }
+  if(name==='setup') { $('setup').style.display='block'; $('game').style.display='none'; $('summary').style.display='none'; }
+  if(name==='summary') { $('summary').style.display='block'; $('setup').style.display='none'; $('game').style.display='none'; }
+}
+
+/* initialize UI */
+(function init(){
+  buildNamesInputs(state.playerCount);
+  state.questionsPool = qsShuffle([...QUESTIONS]);
+  $('playerCountLabel').textContent = state.playerCount;
+  $('questionCountLabel').textContent = state.qTotal;
+})();
+
+</script>
+</body>
+</html>
